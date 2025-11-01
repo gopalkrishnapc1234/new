@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyShare</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-50">
+
+  <!-- Hero Section -->
+  <section class="py-20 text-center bg-gradient-to-b from-blue-50 to-white">
+    <h2 class="text-5xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-indigo-500 bg-clip-text text-transparent">
+      Share Knowledge, Accelerate Learning
+    </h2>
+    <p class="text-gray-600 mb-8 max-w-xl mx-auto">
+      Collaborate, share study materials, and access educational content from peers worldwide.
+    </p>
+
+    <div class="flex flex-col sm:flex-row gap-4 justify-center">
+      <% if (user) { %>
+        <a href="#upload" class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+          Upload Resources
+        </a>
+        <% } %>
+          <a href="#resources" class="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-100 transition">
+            Browse Library
+          </a>
+    </div>
+  </section>
+
+  <!-- Resource Browser -->
+  <section id="resources" class="py-16 px-6">
+    <div class="container mx-auto">
+      <h3 class="text-3xl font-bold mb-8 text-center">Browse Resources</h3>
+
+      <div class="mb-6 flex justify-center gap-4">
+        <input id="searchInput" type="text" placeholder="Search resources..."
+          class="border p-2 rounded w-1/2 focus:ring focus:ring-blue-300" />
+        <select id="categorySelect" class="border p-2 rounded">
+          <option value="All">All</option>
+          <option value="Textbook">Textbooks</option>
+          <option value="Assignment">Assignments</option>
+          <option value="Paper">Research Papers</option>
+          <option value="Notes">Lecture Notes</option>
+          <option value="Books">Books</option>
+          <option value="Links">Study Links</option>
+          <option value="Others">Others</option>
+        </select>
+      </div>
+
+      <div id="resourceGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+        <!-- Resources will load here -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Upload Section -->
+  <% if (user) { %>
+    <section id="upload" class="py-16 px-6 container mx-auto">
+      <h3 class="text-2xl font-bold mb-6 text-center">Upload Your Resource</h3>
+
+      <div class="bg-white p-6 rounded-lg shadow max-w-xl mx-auto">
+        <form id="uploadForm" class="space-y-4">
+          <input type="text" name="title" placeholder="Resource Title *" required class="w-full border rounded p-2" />
+          <input type="text" name="subject" placeholder="Subject *" required class="w-full border rounded p-2" />
+          <select name="category" required class="w-full border rounded p-2">
+            <option value="">Select Category</option>
+            <option value="Textbook">Textbook</option>
+            <option value="Assignment">Assignment</option>
+            <option value="Paper">Research Paper</option>
+            <option value="Notes">Notes</option>
+            <option value="Books">Books</option>
+            <option value="Links">Links</option>
+            <option value="Others">Others</option>
+          </select>
+          <textarea name="description" placeholder="Description *" rows="3" required
+            class="w-full border rounded p-2"></textarea>
+          <input type="file" id="fileInput" name="files" multiple class="w-full border rounded p-2" />
+          <button type="submit" class="w-full bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700 transition">
+            Upload Resource
+          </button>
+        </form>
+      </div>
+    </section>
+    <% } %>
+
+      <script>
+        const grid = document.getElementById("resourceGrid");
+        const searchInput = document.getElementById("searchInput");
+        const categorySelect = document.getElementById("categorySelect");
+        const uploadForm = document.getElementById("uploadForm");
+
+        // Load resources dynamically
+        async function loadResources() {
+          try {
+            const res = await fetch("/api/resources");
+            const resources = await res.json();
+
+            grid.innerHTML = "";
+            if (resources.length === 0) {
+              grid.innerHTML = '<p class="col-span-3 text-center text-gray-500">No resources found</p>';
+              return;
+            }
+
+            resources.forEach(r => {
+              const div = document.createElement("div");
+              div.className = "p-6 bg-white rounded-lg shadow hover:shadow-lg transition transform hover:-translate-y-1 resource-item";
+              div.dataset.category = r.category;
+
+              div.innerHTML = `
+            <span class="bg-blue-100 text-blue-600 text-xs font-semibold px-2 py-1 rounded">${r.category}</span>
+            <h4 class="font-semibold text-lg mt-2 mb-1">${r.title}</h4>
+            <p class="text-sm text-gray-500 mb-2">${r.subject}</p>
+            <p class="text-gray-600 text-sm mb-4">${r.description}</p>
+            <div class="flex gap-2">
+                ${r.fileUrls.map(url => {
+                const filename = url.split("/").pop(); // extract filename from "/uploads/abc.pdf"
+                return `<a href="/resource/download/${filename}" class="px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition">
+            Download
+            </a>`;
+              }).join('')}
+          </div>
+
+          `;
+              grid.appendChild(div);
+            });
+
+            filterResources();
+          } catch (err) {
+            console.error("Failed to load resources:", err);
+          }
+        }
+
+        // Filter resources
+        function filterResources() {
+          const searchText = searchInput.value.toLowerCase();
+          const selectedCategory = categorySelect.value;
+
+          document.querySelectorAll(".resource-item").forEach(item => {
+            const title = item.querySelector("h4").textContent.toLowerCase();
+            const desc = item.querySelector("p").textContent.toLowerCase();
+            const category = item.dataset.category;
+            const matchesSearch = title.includes(searchText) || desc.includes(searchText);
+            const matchesCategory = selectedCategory === "All" || category === selectedCategory;
+            item.style.display = matchesSearch && matchesCategory ? "block" : "none";
+          });
+        }
+
+        // Upload new resource via AJAX
+        if (uploadForm) {
+          uploadForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const formData = new FormData(uploadForm);
+
+            const res = await fetch("/resource/upload", { method: "POST", body: formData });
+            if (res.ok) {
+              alert("Resource uploaded successfully!");
+              uploadForm.reset();
+              loadResources(); // Refresh grid
+            } else {
+              alert("Failed to upload resource");
+            }
+          });
+        }
+
+        searchInput.addEventListener("input", filterResources);
+        categorySelect.addEventListener("change", filterResources);
+
+        // Initial load
+        loadResources();
+        setInterval(loadResources, 2000); // auto-refresh every 2 sec
+      </script>
+</body>
+
+</html>
